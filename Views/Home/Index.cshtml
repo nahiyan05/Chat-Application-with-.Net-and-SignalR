@@ -1,0 +1,167 @@
+﻿@model RoleViewModel
+
+<div class="container">
+    <div class="row">&nbsp;</div>
+
+    <div class="row">
+        <div class="col-3">Role</div>
+        <div class="col-6" id="role" style="color:blue">@Model.UserRoles?.FirstOrDefault()</div>
+    </div>
+    <div class="row">
+        <div class="col-3">Sender</div>
+        <div class="col-6"><input class="col-12" type="text" value="@User.Identity?.Name" id="senderEmail" disabled /></div>
+    </div>
+    <div class="row">
+        <div class="col-3">Receiver</div>
+        <div class="col-6"><input class="col-12" type="text" id="receiverEmail" /></div>
+    </div>
+    <div class="row">
+        <div class="col-3">Message</div>
+        <div class="col-6"><input class="col-12" type="text" id="chatMessage" /></div>
+    </div>
+    <div class="row">&nbsp;</div>
+    <div class="row">
+        <div class="col-6">
+            <input type="button" id="sendMessage" value="Send Message" />
+        </div>
+        <div class="col-6">
+            <input type="button" id="sendMessageToGroup" value="Send Message to Group" />
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-12">
+            <hr />
+        </div>
+    </div>
+    <div class="row">
+        <div class="col-6">
+            <ul id="messagesList"></ul>
+        </div>
+    </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.js"></script>
+
+<style>
+    #messagesList li.sent-message {
+        color: green;
+        font-weight: bold;
+    }
+    #messagesList li.received-message {
+        color: black;
+    }
+</style>
+
+<script>
+
+    var connectionChat = new signalR.HubConnectionBuilder().withUrl("/hubs/basicchat").build();
+
+    document.getElementById("sendMessage").disabled = false;
+    
+    // Function to add message to the list
+    function addMessageToList(user, message, isSent) {
+        var li = document.createElement("li");
+        li.className = isSent ? "sent-message" : "received-message";
+        document.getElementById("messagesList").appendChild(li);
+        li.textContent = isSent ? `You - ${message}` : `${user} - ${message}`;
+    }
+    
+    connectionChat.on("MessageReceived", function (user, message) {
+        var currentUser = document.getElementById("senderEmail").value;
+        // Only show as received if it's from someone else
+        if (user !== currentUser) {
+            addMessageToList(user, message, false);
+        }
+    });
+
+    document.getElementById("sendMessage").addEventListener("click", function (event) {
+        var sender = document.getElementById("senderEmail").value;
+        var message = document.getElementById("chatMessage").value;
+        var receiver = document.getElementById("receiverEmail").value;
+        
+        if (!message.trim()) {
+            alert("Please enter a message");
+            return;
+        }
+        
+        if (receiver.length > 0) {
+            // Send to specific receiver
+            $.ajax({
+                url: '/SendMessageToReceiver',
+                type: 'GET',
+                data: { sender: sender, receiver: receiver, message: message },
+                success: function (response) {
+                    console.log(response);
+                    // Show sent message
+                    addMessageToList(sender, message, true);
+                    // Clear the message input
+                    document.getElementById("chatMessage").value = '';
+                },
+                error: function (error) {
+                    console.error('Error:', error);
+                    alert('Failed to send message');
+                }
+            });
+        }
+        else {
+            // Send message to all users
+            $.ajax({
+                url: '/SendMessageToAll',
+                type: 'GET',
+                data: { user: sender, message: message },
+                success: function (response) {
+                    console.log(response);
+                    // Show sent message
+                    addMessageToList(sender, message, true);
+                    // Clear the message input
+                    document.getElementById("chatMessage").value = '';
+                },
+                error: function (error) {
+                    console.error('Error:', error);
+                    alert('Failed to send message');
+                }
+            });
+        }
+        event.preventDefault();
+    })
+
+
+    document.getElementById("sendMessageToGroup").addEventListener("click", function (event) {
+        var sender = document.getElementById("senderEmail").value;
+        var message = document.getElementById("chatMessage").value;
+        
+        if (!message.trim()) {
+            alert("Please enter a message");
+            return;
+        }
+
+        $.ajax({
+            url: '/SendMessageToGroup',
+            type: 'GET',
+            data: { message: message },
+            success: function (response) {
+                console.log(response);
+                // Show sent message
+                addMessageToList(sender, message, true);
+                // Clear the message input
+                document.getElementById("chatMessage").value = '';
+            },
+            error: function (error) {
+                console.error('Error:', error);
+                alert('Failed to send message to group');
+            }
+        });
+
+        event.preventDefault();
+    })
+
+
+    connectionChat.start().then(function () {
+        var sender = document.getElementById("senderEmail").value;
+        connectionChat.send("JoinGroup", sender);
+        document.getElementById("sendMessage").disabled = false;
+    });
+
+
+</script>
